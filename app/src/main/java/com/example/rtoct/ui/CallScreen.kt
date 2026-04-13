@@ -1,4 +1,4 @@
-package com.example.myapplication.ui
+package com.example.rtoct.ui
 
 import android.Manifest
 import android.app.Application
@@ -30,9 +30,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.myapplication.webrtc.SignalingClient
-import com.example.myapplication.webrtc.SignalingListener
-import com.example.myapplication.webrtc.WebRTCClient
+import com.example.rtoct.webrtc.SignalingClient
+import com.example.rtoct.webrtc.SignalingListener
+import com.example.rtoct.webrtc.WebRTCClient
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.mlkit.nl.translate.TranslateLanguage
@@ -41,16 +41,7 @@ import com.google.mlkit.nl.translate.TranslatorOptions
 import org.webrtc.*
 import java.util.Locale
 
-enum class SupportedLanguage(
-    val displayName: String,
-    val mlKitCode: String,
-    val speechCode: String,
-    val locale: Locale
-) {
-    ENGLISH("English", TranslateLanguage.ENGLISH, "en-US", Locale("en", "US")),
-    HINDI("Hindi", TranslateLanguage.HINDI, "hi-IN", Locale("hi", "IN")),
-    MARATHI("Marathi", TranslateLanguage.MARATHI, "mr-IN", Locale("mr", "IN"))
-}
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,41 +76,79 @@ fun CallScreen(
     var isListening by remember { mutableStateOf(false) }
 
     var myLanguage by remember { mutableStateOf(SupportedLanguage.ENGLISH) }
-    var partnerLanguage by remember { mutableStateOf(SupportedLanguage.HINDI) }
-    
-    var myLanguageExpanded by remember { mutableStateOf(false) }
-    var partnerLanguageExpanded by remember { mutableStateOf(false) }
+    var partnerLanguage by remember { mutableStateOf(SupportedLanguage.ENGLISH) }
+    var languagesLoaded by remember { mutableStateOf(false) }
 
     val myUid = FirebaseAuth.getInstance().currentUser?.uid ?: return
 
+    LaunchedEffect(targetUid, myUid) {
+        val db = FirebaseFirestore.getInstance()
+        var mySet = false
+        var pSet = false
+        fun check() { if (mySet && pSet) languagesLoaded = true }
+
+        // Fetch my language
+        db.collection("users").document(myUid).get().addOnSuccessListener { doc ->
+            doc.getString("language")?.let { langStr ->
+                myLanguage = SupportedLanguage.fromName(langStr)
+            }
+            mySet = true
+            check()
+        }
+        // Fetch partner language
+        db.collection("users").document(targetUid).get().addOnSuccessListener { doc ->
+            doc.getString("language")?.let { langStr ->
+                partnerLanguage = SupportedLanguage.fromName(langStr)
+            }
+            pSet = true
+            check()
+        }
+    }
+
     // ----- TRANSLATION & TTS SETUP -----
-    val translator = remember(myLanguage, partnerLanguage) {
-        val options = TranslatorOptions.Builder()
-            .setSourceLanguage(partnerLanguage.mlKitCode)
-            .setTargetLanguage(myLanguage.mlKitCode)
-            .build()
-        Translation.getClient(options)
+    val translator = remember(myLanguage, partnerLanguage, languagesLoaded) {
+        if (!languagesLoaded || myLanguage == partnerLanguage) {
+            null
+        } else {
+            val options = TranslatorOptions.Builder()
+                .setSourceLanguage(partnerLanguage.mlKitCode)
+                .setTargetLanguage(myLanguage.mlKitCode)
+                .build()
+            Translation.getClient(options)
+        }
     }
 
     val currentTranslator by rememberUpdatedState(translator)
 
     var isModelReady by remember { mutableStateOf(false) }
+    var modelDownloadError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(translator) {
+    LaunchedEffect(translator, languagesLoaded) {
+        if (!languagesLoaded) return@LaunchedEffect
+        
+        if (translator == null) {
+            // No translation needed
+            isModelReady = true
+            modelDownloadError = null
+            return@LaunchedEffect
+        }
+        
         isModelReady = false
+        modelDownloadError = null
         translator.downloadModelIfNeeded().addOnCompleteListener {
             if (it.isSuccessful) {
                 Log.d("CallScreen", "Translation model ready")
                 isModelReady = true
             } else {
                 Log.e("CallScreen", "Translation model failed", it.exception)
+                modelDownloadError = it.exception?.message ?: "Unknown error"
             }
         }
     }
 
     DisposableEffect(translator) {
         onDispose {
-            translator.close()
+            translator?.close()
         }
     }
 
@@ -229,12 +258,12 @@ fun CallScreen(
                     translatedText = text
                     tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, null)
                 } else if (!isModelReady) {
-                    translatedText = "[Downloading Model... Please Wait]"
+                    translatedText = if (modelDownloadError != null) "[Download Error: $modelDownloadError]" else "[Downloading Model... Please Wait]"
                 } else {
-                    currentTranslator.translate(text).addOnSuccessListener { res ->
+                    currentTranslator?.translate(text)?.addOnSuccessListener { res ->
                         translatedText = res
                         tts?.speak(res, TextToSpeech.QUEUE_FLUSH, null, null)
-                    }.addOnFailureListener {
+                    }?.addOnFailureListener {
                         translatedText = "[Translation Failed]"
                     }
                 }
@@ -404,51 +433,16 @@ fun CallScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Language Selectors
+            // Language Indicators
             Row(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                // My Language
-                Box {
-                    OutlinedButton(onClick = { myLanguageExpanded = true }) {
-                        Text("Me: ${myLanguage.displayName}")
-                    }
-                    DropdownMenu(
-                        expanded = myLanguageExpanded,
-                        onDismissRequest = { myLanguageExpanded = false }
-                    ) {
-                        SupportedLanguage.values().forEach { lang ->
-                            DropdownMenuItem(
-                                text = { Text(lang.displayName) },
-                                onClick = {
-                                    myLanguage = lang
-                                    myLanguageExpanded = false
-                                }
-                            )
-                        }
-                    }
+                OutlinedButton(onClick = { }) {
+                    Text("Me: ${myLanguage.displayName}")
                 }
-
-                // Partner Language
-                Box {
-                    OutlinedButton(onClick = { partnerLanguageExpanded = true }) {
-                        Text("Partner: ${partnerLanguage.displayName}")
-                    }
-                    DropdownMenu(
-                        expanded = partnerLanguageExpanded,
-                        onDismissRequest = { partnerLanguageExpanded = false }
-                    ) {
-                        SupportedLanguage.values().forEach { lang ->
-                            DropdownMenuItem(
-                                text = { Text(lang.displayName) },
-                                onClick = {
-                                    partnerLanguage = lang
-                                    partnerLanguageExpanded = false
-                                }
-                            )
-                        }
-                    }
+                OutlinedButton(onClick = { }) {
+                    Text("Partner: ${partnerLanguage.displayName}")
                 }
             }
 

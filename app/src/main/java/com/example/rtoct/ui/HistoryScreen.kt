@@ -1,4 +1,4 @@
-package com.example.myapplication.ui
+package com.example.rtoct.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn

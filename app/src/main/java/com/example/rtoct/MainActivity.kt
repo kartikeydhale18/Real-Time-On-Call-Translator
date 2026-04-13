@@ -1,4 +1,4 @@
-package com.example.myapplication
+package com.example.rtoct
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -9,12 +9,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import com.example.myapplication.ui.AuthScreen
-import com.example.myapplication.ui.CallScreen
-import com.example.myapplication.ui.DashboardScreen
-import com.example.myapplication.ui.HistoryScreen
-import com.example.myapplication.ui.IncomingCallScreen
-import com.example.myapplication.ui.theme.MyApplicationTheme
+import com.example.rtoct.ui.AuthScreen
+import com.example.rtoct.ui.CallScreen
+import com.example.rtoct.ui.DashboardScreen
+import com.example.rtoct.ui.HistoryScreen
+import com.example.rtoct.ui.IncomingCallScreen
+import com.example.rtoct.ui.theme.MyApplicationTheme
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 
