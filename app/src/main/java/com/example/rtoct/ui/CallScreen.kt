@@ -88,17 +88,21 @@ fun CallScreen(
         fun check() { if (mySet && pSet) languagesLoaded = true }
 
         // Fetch my language
-        db.collection("users").document(myUid).get().addOnSuccessListener { doc ->
-            doc.getString("language")?.let { langStr ->
-                myLanguage = SupportedLanguage.fromName(langStr)
+        db.collection("users").document(myUid).get().addOnCompleteListener { task ->
+            if (task.isSuccessful) {
+                task.result?.getString("language")?.let { langStr ->
+                    myLanguage = SupportedLanguage.fromName(langStr)
+                }
             }
             mySet = true
             check()
         }
         // Fetch partner language
-        db.collection("users").document(targetUid).get().addOnSuccessListener { doc ->
-            doc.getString("language")?.let { langStr ->
-                partnerLanguage = SupportedLanguage.fromName(langStr)
+        db.collection("users").document(targetUid).get().addOnCompleteListener { task ->
+            if (task.isSuccessful) {
+                task.result?.getString("language")?.let { langStr ->
+                    partnerLanguage = SupportedLanguage.fromName(langStr)
+                }
             }
             pSet = true
             check()
